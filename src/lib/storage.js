@@ -1,10 +1,13 @@
+import { EJEMPLO } from '../data/ejemplo'
+
 const CLAVE = 'umc-personas'
 
 export function leerPersonas() {
   try {
-    return JSON.parse(localStorage.getItem(CLAVE)) ?? []
+    const guardadas = JSON.parse(localStorage.getItem(CLAVE))
+    return guardadas?.length ? guardadas : EJEMPLO
   } catch {
-    return []
+    return EJEMPLO
   }
 }
 
