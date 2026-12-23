@@ -1,6 +1,20 @@
+import { readFileSync } from 'node:fs'
 import { COMPETENCIAS } from '../src/data/competencias.js'
 
-const MODELO = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
+// En Vercel usa la variable de entorno; en local, si no llega, lee .env.local
+function leerClave() {
+  if (process.env.GEMINI_KEY) return process.env.GEMINI_KEY.trim()
+  try {
+    const bytes = readFileSync(new URL('../.env.local', import.meta.url))
+    const formato = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8'
+    const lineas = bytes.toString(formato).matchAll(/^\uFEFF?\s*GEMINI(?:_API)?_KEY\s*=\s*["']?([^"'\s]+)/gm)
+    return [...lineas].at(-1)?.[1]
+  } catch (e) {
+    console.log('No se pudo leer .env.local:', e.message)
+  }
+}
+
+const MODELO = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
 
 const ESQUEMA = {
   type: 'OBJECT',
@@ -39,21 +53,29 @@ Caso: ${comp.caso}
 Rúbrica: ${JSON.stringify(comp.rubrica)}`
 
   try {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': process.env.GEMINI_API_KEY,
+    const clave = leerClave()
+    // Si el modelo está saturado (429 o 503), prueba con el de respaldo
+    let r
+    for (const modelo of [MODELO, 'gemini-3.1-flash-lite']) {
+      r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': clave,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instrucciones }] },
+            contents: [{ role: 'user', parts: [{ text: respuesta }] }],
+            generationConfig: { responseMimeType: 'application/json', responseSchema: ESQUEMA },
+          }),
         },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instrucciones }] },
-          contents: [{ role: 'user', parts: [{ text: respuesta }] }],
-          generationConfig: { responseMimeType: 'application/json', responseSchema: ESQUEMA },
-        }),
-      },
-    )
+      )
+      if (r.status !== 429 && r.status !== 503) break
+      console.log(`Modelo ${modelo} no disponible (${r.status})`)
+    }
+
     if (!r.ok) throw new Error(`Gemini ${r.status}: ${await r.text()}`)
 
     const data = await r.json()
