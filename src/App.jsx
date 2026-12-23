@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Registro from './components/Registro'
-import Evaluacion from './components/evaluacion'
+import Evaluacion from './components/Evaluacion'
+import Tablero from './components/Tablero'
 import { leerPersonas, guardarPersonas } from './lib/storage'
 
 export default function App() {
@@ -17,7 +18,7 @@ export default function App() {
   useEffect(() => guardarPersonas(personas), [personas])
 
   return (
-    <main className="mx-auto max-w-xl space-y-6 p-6">
+    <main className="mx-auto max-w-2xl space-y-6 p-6">
       <h1 className="text-2xl font-bold">Cierre de brechas de entrenamiento</h1>
       <Registro onRegistrar={(p) => setPersonas([...personas, p])} />
       <section>
@@ -34,6 +35,7 @@ export default function App() {
         </ul>
       </section>
       {activa && <Evaluacion key={activa.id} persona={activa} onGuardar={guardarIntento} />}
+      {activa && <Tablero persona={activa} />}
     </main>
   )
 }
